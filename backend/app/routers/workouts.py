@@ -10,6 +10,7 @@ an unambiguous answer when it reloads.
 import csv
 import io
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.encoders import jsonable_encoder
@@ -27,6 +28,8 @@ from ..schemas import (
     WorkoutPublic,
     WorkoutSet,
     WorkoutStart,
+    FinishedWorkoutUpdate,
+    PastWorkoutCreate,
     WorkoutDetailsUpdate,
     WorkoutSummary,
     WorkoutTrashItem,
@@ -187,6 +190,69 @@ def start_workout(
         routine_id=routine_id,
         rest_seconds=rest_seconds,
         content=content,
+    )
+    db.add(workout)
+    db.commit()
+    db.refresh(workout)
+    return workout
+
+
+@router.post("/past", response_model=WorkoutPublic, status_code=status.HTTP_201_CREATED)
+def log_past_workout(
+    body: PastWorkoutCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Log a workout done on an earlier day. It's created already finished, so it
+    never touches (or is blocked by) the active workout. The client sends the
+    exercises it built in History's editor as `content`; without content, a
+    routine is copied with every set marked done."""
+    started_at = body.started_at
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
+    if started_at > datetime.now(timezone.utc) + timedelta(minutes=2):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A past workout can't start in the future.",
+        )
+
+    content = {"exercises": []}
+    rest_seconds = None
+    if body.routine_id is not None:
+        routine = (
+            db.query(Routine)
+            .filter(
+                Routine.id == body.routine_id,
+                Routine.user_id == current_user.id,
+                Routine.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if routine is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Routine not found."
+            )
+        if body.content is None:
+            content = _content_from_routine(routine)
+            for entry in content["exercises"]:
+                for s in entry["sets"]:
+                    s["done"] = True
+        rest_seconds = routine.rest_seconds
+    if body.content is not None:
+        content = body.content.model_dump(mode="json")
+    if not rest_seconds:
+        rest_seconds = (current_user.preferences or {}).get("default_rest_seconds") or 90
+
+    workout = Workout(
+        user_id=current_user.id,
+        routine_id=body.routine_id,
+        status="finished",
+        rest_seconds=rest_seconds,
+        content=content,
+        avg_hr=body.avg_hr,
+        calories=body.calories,
+        started_at=started_at,
+        finished_at=started_at + timedelta(minutes=body.duration_minutes),
     )
     db.add(workout)
     db.commit()
@@ -561,6 +627,29 @@ def get_workout(
 ):
     """One of the user's workouts in full -- the History detail view."""
     return _owned_workout(db, current_user, workout_id)
+
+
+@router.put("/{workout_id}", response_model=WorkoutPublic)
+def update_finished_workout(
+    workout_id: uuid.UUID,
+    body: FinishedWorkoutUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Replace a finished workout's content (editing it from History). Exercise
+    stats are computed from content, so they follow automatically. The active
+    workout is edited through PUT /active, with its version checks, instead."""
+    workout = _owned_workout(db, current_user, workout_id)
+    if workout.status != "finished":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only finished workouts can be edited here.",
+        )
+    workout.content = body.content.model_dump(mode="json")
+    workout.content_version = (workout.content_version or 1) + 1
+    db.commit()
+    db.refresh(workout)
+    return workout
 
 
 @router.patch("/{workout_id}/details", response_model=WorkoutPublic)

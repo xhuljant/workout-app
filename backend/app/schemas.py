@@ -224,12 +224,30 @@ class WorkoutUpdate(BaseModel):
     content_version: int | None = None
 
 
+class PastWorkoutCreate(BaseModel):
+    """Body for POST /api/workouts/past -- log a workout done on an earlier day.
+    Created already finished. `content` carries the exercises the user entered;
+    without it, `routine_id` prefills from that routine."""
+    started_at: datetime
+    duration_minutes: int = Field(default=60, ge=1, le=600)
+    routine_id: uuid.UUID | None = None
+    content: WorkoutContent | None = None
+    avg_hr: int | None = Field(default=None, ge=20, le=250)
+    calories: int | None = Field(default=None, ge=0, le=10000)
+
+
 class WorkoutStart(BaseModel):
     """Optional body for POST /api/workouts. At most one of these is set:
     routine_id pre-fills from a routine template; from_workout_id repeats a past
     workout."""
     routine_id: uuid.UUID | None = None
     from_workout_id: uuid.UUID | None = None
+
+
+class FinishedWorkoutUpdate(BaseModel):
+    """Body for PUT /api/workouts/{id} -- corrected content for a finished
+    workout (History -> Edit). Same validation as the live workout."""
+    content: WorkoutContent
 
 
 class WorkoutDetailsUpdate(BaseModel):

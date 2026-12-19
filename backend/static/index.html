@@ -15,7 +15,7 @@
   <title>Workout Log</title>
   <!-- Apply a saved Light/Dark choice before first paint, so there's no flash. -->
   <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
-  <link rel="stylesheet" href="/style.css?v=64" />
+  <link rel="stylesheet" href="/style.css?v=74" />
 </head>
 <body>
   <main class="card">
@@ -255,7 +255,7 @@
       <div id="workout-details" class="workout-details"></div>
 
       <!-- One row: small Discard + heart-rate/calories buttons, wide Finish. -->
-      <div class="workout-actions">
+      <div class="workout-actions workout-actions--bar">
         <button id="workout-discard" class="ghost workout-action-small workout-discard" type="button"
                 aria-label="Discard workout" title="Discard workout">🗑</button>
         <button id="workout-details-btn" class="ghost workout-action-small" type="button"
@@ -305,6 +305,8 @@
       <div class="subview-head">
         <button id="history-back" class="ghost" type="button" aria-label="Back to home">&larr;</button>
         <h2 class="subview-title">History</h2>
+        <button id="history-log-past" class="ghost history-log-past" type="button"
+                aria-label="Log past workout" title="Log past workout">+</button>
       </div>
       <p id="history-status" class="exercise-status" aria-live="polite"></p>
       <div id="history-list" class="routine-list"></div>
@@ -390,10 +392,19 @@
       <div class="subview-head">
         <button id="history-detail-back" class="ghost" type="button" aria-label="Back to history">&larr;</button>
         <h2 id="history-detail-title" class="subview-title">Workout</h2>
+        <button id="history-detail-edit" class="ghost" type="button" hidden>Edit</button>
       </div>
       <p id="history-detail-meta" class="exercise-status"></p>
       <div id="history-detail-details" class="workout-details"></div>
       <div id="history-detail-exercises" class="workout-exercises"></div>
+      <!-- Edit mode only: add exercises, then Save / Cancel. -->
+      <div id="history-detail-edit-actions" hidden>
+        <button id="history-detail-add-exercise" class="btn-dark" type="button">+ Add Exercise</button>
+        <div class="workout-actions">
+          <button id="history-detail-save" class="submit" type="button">Save</button>
+          <button id="history-detail-cancel" class="ghost" type="button">Cancel</button>
+        </div>
+      </div>
       <button id="history-detail-share" class="ghost settings-section" type="button">Share</button>
       <button id="history-detail-delete" class="btn-danger settings-section" type="button">Delete this workout</button>
     </section>
@@ -691,6 +702,66 @@
     </div>
   </div>
 
+  <!-- Log a workout for an earlier day (History button / Calendar day tap). -->
+  <div id="past-workout-dialog" class="rest-editor" hidden>
+    <div class="rest-editor-box past-workout-box">
+      <h3 class="rest-editor-title">Log past workout</h3>
+      <div class="past-workout-fields">
+        <label class="workout-details-field">Date
+          <input id="past-workout-date" type="date" />
+        </label>
+        <div class="workout-details-fields">
+          <label class="workout-details-field">Start time
+            <input id="past-workout-time" type="time" value="18:00" />
+          </label>
+          <label class="workout-details-field">Duration (min)
+            <input id="past-workout-duration" type="text" inputmode="numeric" value="60" />
+          </label>
+        </div>
+        <label class="workout-details-field">Start from
+          <select id="past-workout-routine"></select>
+        </label>
+      </div>
+      <p id="past-workout-error" class="workout-details-error" hidden></p>
+      <div class="workout-details-actions">
+        <button id="past-workout-cancel" class="ghost" type="button">Cancel</button>
+        <button id="past-workout-create" class="submit" type="button">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live-workout exercise ⋮ menu. -->
+  <div id="exercise-menu" class="rest-editor" hidden>
+    <div class="rest-editor-box">
+      <div class="set-type-options">
+        <button id="exercise-menu-info" type="button" class="set-type-option">Exercise info</button>
+        <button id="exercise-menu-reorder" type="button" class="set-type-option">Reorder exercises</button>
+        <button id="exercise-menu-replace" type="button" class="set-type-option">Replace exercise</button>
+        <button id="exercise-menu-remove" type="button" class="set-type-option set-type-option--danger">Remove exercise</button>
+      </div>
+      <button id="exercise-menu-cancel" class="ghost" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Reorder the live workout's exercises with ▲ ▼. Applied only on Done. -->
+  <div id="reorder-editor" class="rest-editor" hidden>
+    <div class="rest-editor-box">
+      <h3 class="rest-editor-title">Reorder exercises</h3>
+      <div id="reorder-list" class="reorder-list"></div>
+      <button id="reorder-done" class="submit" type="button">Done</button>
+      <button id="reorder-cancel" class="ghost" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- One exercise's history (PREV tap), or its full info: photos + steps + history (⋮ menu). -->
+  <div id="exercise-history" class="rest-editor" hidden>
+    <div class="rest-editor-box exercise-history-box">
+      <h3 id="exercise-history-title" class="rest-editor-title"></h3>
+      <div id="exercise-history-body" class="exercise-detail-body"></div>
+      <button id="exercise-history-close" class="ghost" type="button">Close</button>
+    </div>
+  </div>
+
   <!-- Tag a set as normal/warm-up/drop/failure. Opened by tapping a set's number. -->
   <div id="set-type-editor" class="rest-editor" hidden>
     <div class="rest-editor-box">
@@ -846,6 +917,6 @@
   <!-- Transient PR notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/app.js?v=69"></script>
+  <script src="/app.js?v=79"></script>
 </body>
 </html>

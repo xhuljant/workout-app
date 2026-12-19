@@ -141,6 +141,22 @@ const setTypeOptionBtns = setTypeEditorEl
 const setTypeCancelBtn = document.getElementById("set-type-cancel");
 const setRemoveBtn = document.getElementById("set-remove");
 
+// Live-workout exercise ⋮ menu + the reorder popup it opens.
+const exerciseMenuEl = document.getElementById("exercise-menu");
+const exerciseMenuInfoBtn = document.getElementById("exercise-menu-info");
+const exerciseMenuReorderBtn = document.getElementById("exercise-menu-reorder");
+const exerciseMenuReplaceBtn = document.getElementById("exercise-menu-replace");
+const exerciseMenuRemoveBtn = document.getElementById("exercise-menu-remove");
+const exerciseMenuCancelBtn = document.getElementById("exercise-menu-cancel");
+const reorderEditorEl = document.getElementById("reorder-editor");
+const reorderListEl = document.getElementById("reorder-list");
+const reorderDoneBtn = document.getElementById("reorder-done");
+const exerciseHistoryEl = document.getElementById("exercise-history");
+const exerciseHistoryTitleEl = document.getElementById("exercise-history-title");
+const exerciseHistoryBodyEl = document.getElementById("exercise-history-body");
+const exerciseHistoryCloseBtn = document.getElementById("exercise-history-close");
+const reorderCancelBtn = document.getElementById("reorder-cancel");
+
 // Routine editor sub-view
 const newRoutineBtn = document.getElementById("new-routine");
 const routineView = document.getElementById("routine-view");
@@ -182,6 +198,11 @@ const historyDetailDetailsEl = document.getElementById("history-detail-details")
 const historyDetailExercisesEl = document.getElementById("history-detail-exercises");
 const historyDetailShareBtn = document.getElementById("history-detail-share");
 const historyDetailDeleteBtn = document.getElementById("history-detail-delete");
+const historyDetailEditBtn = document.getElementById("history-detail-edit");
+const historyDetailEditActionsEl = document.getElementById("history-detail-edit-actions");
+const historyDetailAddExerciseBtn = document.getElementById("history-detail-add-exercise");
+const historyDetailSaveBtn = document.getElementById("history-detail-save");
+const historyDetailCancelBtn = document.getElementById("history-detail-cancel");
 
 // Calendar sub-view (opened from the ☰ menu)
 const menuCalendarBtn = document.getElementById("menu-calendar");
@@ -193,6 +214,15 @@ const dayPickerEl = document.getElementById("day-picker");
 const dayPickerTitleEl = document.getElementById("day-picker-title");
 const dayPickerListEl = document.getElementById("day-picker-list");
 const dayPickerCancelBtn = document.getElementById("day-picker-cancel");
+const historyLogPastBtn = document.getElementById("history-log-past");
+const pastWorkoutEl = document.getElementById("past-workout-dialog");
+const pastWorkoutDateInput = document.getElementById("past-workout-date");
+const pastWorkoutTimeInput = document.getElementById("past-workout-time");
+const pastWorkoutDurationInput = document.getElementById("past-workout-duration");
+const pastWorkoutRoutineSelect = document.getElementById("past-workout-routine");
+const pastWorkoutErrorEl = document.getElementById("past-workout-error");
+const pastWorkoutCancelBtn = document.getElementById("past-workout-cancel");
+const pastWorkoutCreateBtn = document.getElementById("past-workout-create");
 
 // Measurements sub-view (opened from the ☰ menu)
 const menuMeasurementsBtn = document.getElementById("menu-measurements");
@@ -1016,23 +1046,31 @@ let exercisePickHandler = null;
 let exercisesReturnTo = home;
 // While picking: the chosen exercise ids, in tap order. Committed all at once.
 let pickSelectedIds = [];
+// Single-pick mode (Replace exercise): a tap selects just that one row.
+let pickSingle = false;
 
 // Show/refresh the "Add N exercises" bar (visible only in picker mode).
 function updatePickBar() {
   const picking = !!exercisePickHandler;
   exercisePickBar.hidden = !picking;
   const n = pickSelectedIds.length;
-  exercisePickAddBtn.textContent = n
-    ? `Add ${n} exercise${n === 1 ? "" : "s"}`
-    : "Select exercises to add";
+  if (pickSingle) {
+    exercisePickAddBtn.textContent = n ? "Replace exercise" : "Select a replacement";
+  } else {
+    exercisePickAddBtn.textContent = n
+      ? `Add ${n} exercise${n === 1 ? "" : "s"}`
+      : "Select exercises to add";
+  }
   exercisePickAddBtn.disabled = !n;
 }
 
 // openExercises()                      -> browse the library from the home screen
 // openExercises({ onPick, returnTo })  -> pick exercises for another view.
 //   onPick is called ONCE with an array of the chosen exercise objects.
-function openExercises({ onPick = null, returnTo = home } = {}) {
+//   single: only one exercise can be selected (used by Replace exercise).
+function openExercises({ onPick = null, returnTo = home, single = false } = {}) {
   exercisePickHandler = onPick;
+  pickSingle = single;
   exercisesReturnTo = returnTo;
   pickSelectedIds = [];
   exerciseSearch.value = "";        // always start a fresh search
@@ -1050,6 +1088,7 @@ function closeExercises() {
   exercisePickHandler = null;
   exercisesReturnTo = home;
   pickSelectedIds = [];
+  pickSingle = false;
   updatePickBar();
   showView(back);
 }
@@ -1338,7 +1377,12 @@ function renderExercises(items, isFiltered) {
       btn.addEventListener("click", () => {
         const i = pickSelectedIds.indexOf(ex.id);
         if (i >= 0) pickSelectedIds.splice(i, 1);
-        else pickSelectedIds.push(ex.id);
+        else if (pickSingle) {
+          pickSelectedIds = [ex.id];
+          for (const el of exerciseListEl.querySelectorAll(".exercise-pick--selected")) {
+            el.classList.remove("exercise-pick--selected");
+          }
+        } else pickSelectedIds.push(ex.id);
         btn.classList.toggle("exercise-pick--selected", pickSelectedIds.includes(ex.id));
         updatePickBar();
       });
@@ -1496,6 +1540,32 @@ function renderExerciseDetail(ex, body, stats, opts = {}) {
     animateExerciseFrames(img, urls);
   }
 
+  // How-to steps (Exercise info popup only): first 3, then "Show all N steps".
+  const steps = opts.showSteps && Array.isArray(ex.instructions)
+    ? ex.instructions.filter(Boolean) : [];
+  if (steps.length) {
+    const ol = document.createElement("ol");
+    ol.className = "exercise-steps";
+    steps.forEach((text, i) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      li.hidden = i >= 3;
+      ol.append(li);
+    });
+    body.append(ol);
+    if (steps.length > 3) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "exercise-steps-more";
+      more.textContent = `Show all ${steps.length} steps`;
+      more.addEventListener("click", () => {
+        for (const li of ol.children) li.hidden = false;
+        more.remove();
+      });
+      body.append(more);
+    }
+  }
+
   if (!stats.performed_count) {
     const p = document.createElement("p");
     p.className = "exercise-empty";
@@ -1574,6 +1644,15 @@ function renderExerciseDetail(ex, body, stats, opts = {}) {
 
     const main = document.createElement("span");
     main.className = "exercise-session-main";
+    // Tap a session to open that workout (closing the popup if it's in one).
+    main.setAttribute("role", "button");
+    main.tabIndex = 0;
+    const openSession = () => {
+      if (!exerciseHistoryEl.hidden) closeOverlay(exerciseHistoryEl);
+      openHistoryDetail(s.workout_id);
+    };
+    main.addEventListener("click", openSession);
+    main.addEventListener("keydown", (e) => { if (e.key === "Enter") openSession(); });
     main.textContent = `${fmtDate(s.date)}  ·  ${setSummary(
       { weight: s.top_weight, reps: s.top_reps, seconds: s.top_seconds, distance: s.top_distance },
       mode,
@@ -1831,13 +1910,45 @@ const fmtMiles = (n) => (n == null ? "–" : `${Number(n).toFixed(1)} mi`);
 const fmtPace = (secPerMi) =>
   secPerMi == null ? "–" : `${formatDuration(secPerMi * 1000)} /mi`;
 
-// Per-metric input behaviour.
+// Time boxes use the number pad, which has no ":" key -- so the colon is put in
+// as you type: the last two digits are the smaller unit. "130" -> "1:30".
+function autoColon(raw) {
+  const digits = String(raw).replace(/\D/g, "").replace(/^0+/, "");
+  if (!digits) return "";
+  const d = digits.padStart(3, "0");
+  return `${d.slice(0, -2)}:${d.slice(-2)}`;
+}
+// Cardio set times are hours:minutes ("1:30" = 1 h 30 min), stored as seconds.
+function parseHM(v) {
+  v = String(v == null ? "" : v).trim();
+  if (!v) return null;
+  const [h, m] = v.includes(":") ? v.split(":") : ["0", v];
+  const sec = (parseInt(h, 10) || 0) * 3600 + (parseInt(m, 10) || 0) * 60;
+  return sec || null;
+}
+function fmtHM(sec) {
+  const mins = Math.round((Number(sec) || 0) / 60);
+  return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
+}
+
+// Per-metric input behaviour. `clock` boxes get the auto-colon.
 const FIELD_META = {
   weight:   { mode: "decimal", parse: (v) => numOrNull(parseFloat(v)), show: (v) => v ?? "" },
   reps:     { mode: "numeric", parse: (v) => numOrNull(parseInt(v, 10)), show: (v) => v ?? "" },
   distance: { mode: "decimal", parse: (v) => numOrNull(parseFloat(v)), show: (v) => v ?? "" },
-  seconds:  { mode: "numeric", parse: parseTime, show: (v) => (v == null ? "" : fmtTime(v)) },
+  seconds:  {
+    mode: "numeric", parse: parseTime, show: (v) => (v == null ? "" : fmtTime(v)),
+    placeholder: "m:ss", clock: true,
+  },
 };
+// Cardio (distance + time) sets take their time as h:mm instead of m:ss.
+const CARDIO_SECONDS_META = {
+  mode: "numeric", parse: parseHM, show: (v) => (v == null ? "" : fmtHM(v)),
+  placeholder: "h:mm", clock: true,
+};
+function fieldMeta(mode, f) {
+  return mode === "distance_time" && f === "seconds" ? CARDIO_SECONDS_META : FIELD_META[f];
+}
 const numOrNull = (n) => (Number.isFinite(n) ? n : null);
 
 // Compact one-line summary of a set for the PREV column / read-only views.
@@ -1852,7 +1963,7 @@ function setSummary(set, mode) {
   if (mode === "time") return set.seconds == null ? "–" : fmtTime(set.seconds);
   if (set.distance == null && set.seconds == null) return "–";
   return `${set.distance == null ? "–" : Number(set.distance).toFixed(1) + "mi"}·${
-    set.seconds == null ? "–" : fmtTime(set.seconds)
+    set.seconds == null ? "–" : fmtHM(set.seconds)
   }`;
 }
 
@@ -1987,8 +2098,9 @@ function intInRange(v, min, max) {
 
 // opts.externalAdd: the "add" control lives elsewhere (the live workout's ♥
 // button, which calls container.openForm()), so collapsed + empty shows nothing.
+// opts.readOnly: just the summary line (no add / Edit), or nothing when empty.
 function renderWorkoutDetails(container, workout, opts = {}) {
-  const { onSaved, externalAdd = false } = opts;
+  const { onSaved, externalAdd = false, readOnly = false } = opts;
   container.replaceChildren();
   container.className = "workout-details";
   const summary = workoutDetailsSummary(workout);
@@ -1996,7 +2108,7 @@ function renderWorkoutDetails(container, workout, opts = {}) {
   const showCollapsed = () => {
     container.replaceChildren();
     if (!summary) {
-      if (externalAdd) return;
+      if (externalAdd || readOnly) return;
       const add = document.createElement("button");
       add.type = "button";
       add.className = "ghost workout-details-add";
@@ -2009,6 +2121,11 @@ function renderWorkoutDetails(container, workout, opts = {}) {
     line.className = "workout-details-line";
     const text = document.createElement("span");
     text.textContent = summary;
+    if (readOnly) {
+      line.append(text);
+      container.append(line);
+      return;
+    }
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "workout-details-edit";
@@ -2056,6 +2173,14 @@ function renderWorkoutDetails(container, workout, opts = {}) {
     save.addEventListener("click", async () => {
       save.disabled = true;
       err.hidden = true;
+      // An unsaved past workout (no id yet): keep the values on the draft;
+      // they're sent with the workout when it's saved.
+      if (!workout.id) {
+        workout.avg_hr = intInRange(hrInp.value, 20, 250);
+        workout.calories = intInRange(calInp.value, 0, 10000);
+        renderWorkoutDetails(container, workout, opts);
+        return;
+      }
       try {
         const res = await authFetch(`${WORKOUTS_API}/${workout.id}/details`, {
           method: "PATCH",
@@ -2123,17 +2248,169 @@ function closeWorkout() {
 }
 workoutBack.addEventListener("click", closeWorkout);
 
-// --- Rendering -----------------------------------------------------------
-// Swap the active-workout exercise at index i with its neighbour.
-function moveWorkoutExercise(i, dir) {
-  const arr = activeWorkout.content.exercises;
-  const j = i + dir;
-  if (j < 0 || j >= arr.length) return;
-  [arr[i], arr[j]] = [arr[j], arr[i]];
-  renderWorkout();
-  scheduleSave();
+// --- Exercise ⋮ menu: reorder / replace / remove ---------------------------
+let exerciseMenuEntry = null;
+
+function openExerciseMenu(entry) {
+  exerciseMenuEntry = entry;
+  exerciseMenuInfoBtn.hidden = !entry.exercise_id;
+  exerciseMenuReorderBtn.hidden = activeWorkout.content.exercises.length < 2;
+  openOverlay(exerciseMenuEl);
 }
 
+// Ask before throwing away logged sets. Resolves true when it's OK to go on.
+async function confirmDropLogged(entry, verb) {
+  const logged = entry.sets.filter((s) => s.done).length;
+  if (!logged) return true;
+  return appConfirm({
+    title: `${verb} exercise?`,
+    body: `${entry.name} has ${logged} logged set${logged === 1 ? "" : "s"}. They'll be removed from this workout.`,
+    confirmLabel: verb,
+    danger: true,
+  });
+}
+
+exerciseMenuCancelBtn.addEventListener("click", () => closeOverlay(exerciseMenuEl));
+exerciseMenuEl.addEventListener("click", (e) => {
+  if (e.target === exerciseMenuEl) closeOverlay(exerciseMenuEl);   // tap the backdrop
+});
+
+// The reorder popup edits a draft order; the workout only changes on Done.
+let reorderDraft = [];
+
+exerciseMenuInfoBtn.addEventListener("click", () => {
+  closeOverlay(exerciseMenuEl);
+  if (exerciseMenuEntry) openExercisePopup(exerciseMenuEntry, { info: true });
+});
+
+exerciseMenuReorderBtn.addEventListener("click", () => {
+  closeOverlay(exerciseMenuEl);
+  reorderDraft = [...activeWorkout.content.exercises];
+  renderReorderList();
+  openOverlay(reorderEditorEl);
+});
+
+exerciseMenuRemoveBtn.addEventListener("click", async () => {
+  closeOverlay(exerciseMenuEl);
+  const entry = exerciseMenuEntry;
+  if (!entry || !(await confirmDropLogged(entry, "Remove"))) return;
+  const i = activeWorkout.content.exercises.indexOf(entry);
+  if (i === -1) return;
+  activeWorkout.content.exercises.splice(i, 1);
+  renderWorkout();
+  scheduleSave();
+});
+
+// Swap in a different exercise at the same position. Keeps the set count, set
+// types, rest override and notes; the numbers reset since they belonged to the
+// old exercise (and its tracking mode may differ).
+exerciseMenuReplaceBtn.addEventListener("click", async () => {
+  closeOverlay(exerciseMenuEl);
+  const entry = exerciseMenuEntry;
+  if (!entry || !(await confirmDropLogged(entry, "Replace"))) return;
+  openExercises({
+    single: true,
+    returnTo: workoutView,
+    onPick: ([ex]) => {
+      closeExercises();
+      if (!ex || !activeWorkout || !activeWorkout.content.exercises.includes(entry)) return;
+      const mode = TRACKING[ex.tracking_type] ? ex.tracking_type : "weight_reps";
+      entry.exercise_id = ex.id;
+      entry.name = ex.name;
+      entry.tracking_type = mode;
+      delete entry.done_collapsed;
+      entry.sets = (entry.sets.length ? entry.sets : [{}]).map((s) =>
+        emptySetFor(mode, { done: false, set_type: s.set_type || "normal" }));
+      scheduleSave();
+      renderWorkout();
+      loadPreviousForWorkout();   // PREV column / autofill for the new exercise
+    },
+  });
+});
+
+function renderReorderList() {
+  const arr = reorderDraft;
+  reorderListEl.replaceChildren();
+  arr.forEach((entry, i) => {
+    const row = document.createElement("div");
+    row.className = "reorder-row";
+    const name = document.createElement("span");
+    name.className = "reorder-row-name";
+    name.textContent = entry.name;
+    const move = (dir) => () => {
+      [arr[i], arr[i + dir]] = [arr[i + dir], arr[i]];
+      renderReorderList();
+    };
+    row.append(
+      name,
+      moveBtn(-1, i === 0, move(-1)),
+      moveBtn(1, i === arr.length - 1, move(1)),
+    );
+    reorderListEl.append(row);
+  });
+}
+
+reorderDoneBtn.addEventListener("click", () => {
+  closeOverlay(reorderEditorEl);
+  const cur = activeWorkout && activeWorkout.content.exercises;
+  // Apply only if the draft still holds exactly the workout's exercises.
+  if (!cur || cur.length !== reorderDraft.length
+      || !reorderDraft.every((e) => cur.includes(e))) return;
+  if (reorderDraft.every((e, i) => e === cur[i])) return;   // order unchanged
+  activeWorkout.content.exercises = reorderDraft;
+  reorderDraft = [];
+  renderWorkout();
+  scheduleSave();
+});
+// Cancel / backdrop: discard the draft, the workout stays as it was.
+reorderCancelBtn.addEventListener("click", () => closeOverlay(reorderEditorEl));
+reorderEditorEl.addEventListener("click", (e) => {
+  if (e.target === reorderEditorEl) closeOverlay(reorderEditorEl);
+});
+
+// --- Exercise popup over the workout ------------------------------------
+// The Progress screen's read-only chart / bests / sessions view. A PREV-cell tap
+// shows just that; { info: true } (⋮ → Exercise info) adds the library's demo
+// photos and how-to steps above it.
+async function openExercisePopup(entry, { info = false } = {}) {
+  if (!entry.exercise_id) return;
+  exerciseHistoryTitleEl.textContent = entry.name;
+  exerciseHistoryBodyEl.textContent = "Loading…";
+  openOverlay(exerciseHistoryEl);
+
+  let ex = {
+    id: entry.exercise_id, name: entry.name, tracking_type: trackingOf(entry),
+    is_custom: false, images: [],
+  };
+  if (info) {
+    const lib = await exerciseLibraryRecord(entry.exercise_id);
+    if (lib) ex = { ...lib, tracking_type: trackingOf(entry) };
+  }
+  // Never invalidated when a workout finishes, so refetch to include it.
+  exerciseStatsCache.delete(entry.exercise_id);
+  loadExerciseDetail(ex, exerciseHistoryBodyEl, { progressOnly: true, showSteps: info });
+}
+
+// One exercise from the library. Uses the list the Exercises screen loaded, or
+// fetches it once without repainting that screen.
+async function exerciseLibraryRecord(id) {
+  if (!allExercises.length) {
+    try {
+      const res = await authFetch(EXERCISES_API);
+      if (res.ok) allExercises = await res.json();
+    } catch (err) {
+      /* fall back to history only */
+    }
+  }
+  return allExercises.find((e) => e.id === id) || null;
+}
+
+exerciseHistoryCloseBtn.addEventListener("click", () => closeOverlay(exerciseHistoryEl));
+exerciseHistoryEl.addEventListener("click", (e) => {
+  if (e.target === exerciseHistoryEl) closeOverlay(exerciseHistoryEl);   // tap the backdrop
+});
+
+// --- Rendering -----------------------------------------------------------
 function renderWorkout() {
   if (!activeWorkout) return;
   ensureContent();
@@ -2149,7 +2426,6 @@ function renderWorkout() {
 }
 
 function buildExerciseBlock(entry, exIndex) {
-  const count = activeWorkout.content.exercises.length;
   const allDone = entry.sets.length > 0 && entry.sets.every((s) => s.done);
   // undefined -> follow allDone; true/false -> the user's explicit choice
   const collapsed = entry.done_collapsed ?? allDone;
@@ -2166,29 +2442,19 @@ function buildExerciseBlock(entry, exIndex) {
   name.className = "workout-exercise-name";
   name.textContent = entry.name;
 
-  const removeEx = removeBtn(async () => {
-    // Logged work would be lost -- ask first. Nothing logged: remove straight away.
-    const logged = entry.sets.filter((s) => s.done).length;
-    if (logged > 0 && !(await appConfirm({
-      title: "Remove exercise?",
-      body: `${entry.name} has ${logged} logged set${logged === 1 ? "" : "s"}. They'll be removed from this workout.`,
-      confirmLabel: "Remove",
-      danger: true,
-    }))) return;
-    const i = activeWorkout.content.exercises.indexOf(entry);
-    if (i === -1) return;
-    activeWorkout.content.exercises.splice(i, 1);
-    renderWorkout();
-    scheduleSave();
+  const menuBtn = document.createElement("button");
+  menuBtn.type = "button";
+  menuBtn.className = "routine-menu exercise-menu-btn";
+  menuBtn.textContent = "⋮";
+  menuBtn.setAttribute("aria-label", "Exercise options");
+  menuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openExerciseMenu(entry);
   });
 
   const controls = document.createElement("div");
   controls.className = "workout-exercise-controls";
-  const moves = [
-    moveBtn(-1, exIndex === 0, () => moveWorkoutExercise(exIndex, -1)),
-    moveBtn(1, exIndex === count - 1, () => moveWorkoutExercise(exIndex, 1)),
-  ];
-  controls.append(...moves, removeEx);
+  controls.append(menuBtn);
 
   head.append(name, controls);
   block.append(head);
@@ -2307,14 +2573,24 @@ function buildExerciseBlock(entry, exIndex) {
       prev && prev.last_sets && prev.last_sets[setIndex],
       mode,
     );
+    if (entry.exercise_id) {
+      prevCell.classList.add("set-prev--tappable");
+      prevCell.setAttribute("role", "button");
+      prevCell.tabIndex = 0;
+      prevCell.setAttribute("aria-label", "Exercise history");
+      prevCell.addEventListener("click", () => openExercisePopup(entry));
+      prevCell.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") openExercisePopup(entry);
+      });
+    }
 
     const inputs = t.fields.map((f) => {
-      const meta = FIELD_META[f];
+      const meta = fieldMeta(mode, f);
       const inp = document.createElement("input");
       inp.className = "set-input" + (f === "seconds" ? " set-input--time" : "");
       inp.type = "text";
       inp.inputMode = meta.mode;
-      if (f === "seconds") inp.placeholder = "m:ss";
+      if (meta.placeholder) inp.placeholder = meta.placeholder;
       inp.value = meta.show(set[f]);
 
       // Tapping a pre-filled field clears it so you can type straight away; the
@@ -2327,11 +2603,12 @@ function buildExerciseBlock(entry, exIndex) {
       });
       inp.addEventListener("blur", () => {
         if (!dirty && inp.value === "") inp.value = meta.show(set[f]);
-        if (f === "seconds") inp.placeholder = "m:ss";
+        if (meta.placeholder) inp.placeholder = meta.placeholder;
       });
 
       inp.addEventListener("input", () => {
         dirty = true;
+        if (meta.clock) inp.value = autoColon(inp.value);
         set[f] = meta.parse(inp.value);
         updateWorkoutStats();
         scheduleSave();
@@ -3866,14 +4143,17 @@ function buildRoutineExerciseBlock(entry, exIndex) {
     });
 
     const inputs = t.fields.map((f) => {
-      const meta = FIELD_META[f];
+      const meta = fieldMeta(mode, f);
       const inp = document.createElement("input");
       inp.className = "set-input" + (f === "seconds" ? " set-input--time" : "");
       inp.type = "text";
       inp.inputMode = meta.mode;
-      if (f === "seconds") inp.placeholder = "m:ss";
+      if (meta.placeholder) inp.placeholder = meta.placeholder;
       inp.value = meta.show(set[f]);
-      inp.addEventListener("input", () => { set[f] = meta.parse(inp.value); });
+      inp.addEventListener("input", () => {
+        if (meta.clock) inp.value = autoColon(inp.value);
+        set[f] = meta.parse(inp.value);
+      });
       return inp;
     });
 
@@ -4030,7 +4310,25 @@ let historyDetailFrom = home;
 
 homeHistoryMoreBtn.addEventListener("click", openHistory);
 historyBackBtn.addEventListener("click", () => showView(home));
-historyDetailBackBtn.addEventListener("click", () => showView(historyDetailFrom));
+historyDetailBackBtn.addEventListener("click", async () => {
+  if (!(await confirmDiscardHistoryEdit())) return;
+  historyEditDraft = null;
+  leaveHistoryDetail();
+});
+
+// Return to wherever the detail was opened from. The live workout goes through
+// openWorkout() so its rest timer bar comes back; screens showing data that an
+// edit or delete changed are refreshed.
+function leaveHistoryDetail() {
+  const to = historyDetailFrom;
+  if (to === workoutView && activeWorkout) openWorkout();
+  else showView(to);
+  if (!historyDetailChanged) return;
+  historyDetailChanged = false;
+  if (to === calendarView) loadCalendar();
+  if (to === exercisesView && !exercisePickHandler) applyExerciseFilters();
+  if (to.contains(progressExerciseListEl)) renderExerciseProgress();
+}
 
 // One history entry: a clickable summary that opens the detail, plus a ↻ button
 // that starts a brand-new workout pre-filled from this one.
@@ -4085,7 +4383,8 @@ async function loadHomeHistory() {
 }
 
 // Compact grid of the current month under "Recent workouts": days with a
-// finished workout are marked and tappable (same handlers as the full Calendar).
+// finished workout open it, empty past days log one (same handlers as the full
+// Calendar).
 async function loadHomeCalendar() {
   try {
     const res = await authFetch(WORKOUTS_API + "/calendar");
@@ -4164,14 +4463,30 @@ async function repeatWorkout(workoutId) {
 }
 
 let historyDetailId = null;
+let historyDetailWorkout = null;   // the loaded workout
+// Edit mode: a deep copy of its content being changed (null in view mode), and
+// a JSON snapshot to tell whether anything was changed.
+let historyEditDraft = null;
+let historyEditSnapshot = "";
+// Something was saved / deleted here, so the screen we return to may be stale.
+let historyDetailChanged = false;
+
+// Remember the screen we came from (History, Calendar, home, the Exercises
+// library, Progress, or the live workout) so Back returns there, then show it.
+function showHistoryDetailView() {
+  const current = ALL_VIEWS.find((v) => !v.hidden);
+  if (current && current !== historyDetailView) historyDetailFrom = current;
+  showView(historyDetailView);
+}
 
 async function openHistoryDetail(id) {
   historyDetailId = id;
-  // Remember the origin (Calendar, the full History list, or the home preview).
-  historyDetailFrom = !calendarView.hidden ? calendarView
-    : historyView.hidden ? home : historyView;
-  showView(historyDetailView);
+  historyDetailWorkout = null;
+  historyEditDraft = null;
+  showHistoryDetailView();
   historyDetailMetaEl.textContent = "Loading…";
+  historyDetailEditBtn.hidden = true;
+  historyDetailEditActionsEl.hidden = true;
   historyDetailDetailsEl.replaceChildren();
   historyDetailExercisesEl.replaceChildren();
   try {
@@ -4180,16 +4495,274 @@ async function openHistoryDetail(id) {
       historyDetailMetaEl.textContent = "Could not load this workout.";
       return;
     }
-    const w = await res.json();
-    historyDetailTitleEl.textContent = workoutLabel(w);
-    historyDetailMetaEl.textContent = fmtDate(w.finished_at || w.started_at);
-    renderWorkoutDetails(historyDetailDetailsEl, w, {
-      onSaved: () => { loadHistory(); loadHomeHistory(); },
-    });
-    renderWorkoutReadonly(historyDetailExercisesEl, w.content);
+    historyDetailWorkout = await res.json();
+    renderHistoryDetail();
   } catch (err) {
     historyDetailMetaEl.textContent = err.message || "Could not reach the server.";
   }
+}
+
+// View mode: the read-only summary. Edit mode: editable exercise blocks, the
+// heart rate & calories card, + Add Exercise and Save / Cancel.
+function renderHistoryDetail() {
+  const w = historyDetailWorkout;
+  if (!w) return;
+  const editing = !!historyEditDraft;
+  historyDetailTitleEl.textContent = workoutLabel(w);
+  historyDetailMetaEl.textContent = fmtDate(w.finished_at || w.started_at);
+  historyDetailEditBtn.hidden = editing;
+  historyDetailShareBtn.hidden = editing;
+  historyDetailDeleteBtn.hidden = editing;
+  historyDetailEditActionsEl.hidden = !editing;
+  renderWorkoutDetails(historyDetailDetailsEl, w, {
+    readOnly: !editing,
+    onSaved: () => { historyDetailChanged = true; loadHistory(); loadHomeHistory(); },
+  });
+  if (editing) {
+    historyDetailExercisesEl.replaceChildren(
+      ...historyEditDraft.exercises.map(buildHistoryEditBlock),
+    );
+  } else {
+    renderWorkoutReadonly(historyDetailExercisesEl, w.content);
+  }
+}
+
+function enterHistoryEdit() {
+  if (!historyDetailWorkout) return;
+  historyEditDraft = deepCopy(historyDetailWorkout.content);
+  if (!Array.isArray(historyEditDraft.exercises)) historyEditDraft.exercises = [];
+  historyEditSnapshot = JSON.stringify(historyEditDraft);
+  renderHistoryDetail();
+}
+historyDetailEditBtn.addEventListener("click", enterHistoryEdit);
+
+// True when it's fine to drop the edit (nothing changed, or the user agreed).
+async function confirmDiscardHistoryEdit() {
+  if (!historyEditDraft) return true;
+  if (!historyDetailId) {
+    // A new past workout that was never saved: ask only if something was entered.
+    const w = historyDetailWorkout;
+    const entered = historyEditDraft.exercises.length > 0
+      || w.avg_hr != null || w.calories != null;
+    if (!entered) return true;
+    return appConfirm({
+      title: "Discard this workout?",
+      body: "It hasn't been saved.",
+      confirmLabel: "Discard",
+      danger: true,
+    });
+  }
+  if (JSON.stringify(historyEditDraft) === historyEditSnapshot) return true;
+  return appConfirm({
+    title: "Discard changes?",
+    body: "Your edits to this workout haven't been saved.",
+    confirmLabel: "Discard",
+    danger: true,
+  });
+}
+
+historyDetailCancelBtn.addEventListener("click", async () => {
+  if (!(await confirmDiscardHistoryEdit())) return;
+  historyEditDraft = null;
+  // Nothing saved for a new past workout, so there's no view mode to show.
+  if (!historyDetailId) leaveHistoryDetail();
+  else renderHistoryDetail();
+});
+
+historyDetailSaveBtn.addEventListener("click", async () => {
+  if (!historyEditDraft) return;
+  const isNew = !historyDetailId;
+  historyDetailSaveBtn.disabled = true;
+  try {
+    let res;
+    if (isNew) {
+      // First save of a logged past workout: this is when it's created.
+      const w = historyDetailWorkout;
+      res = await authFetch(WORKOUTS_API + "/past", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          started_at: w.started_at,
+          duration_minutes: Math.round((new Date(w.finished_at) - new Date(w.started_at)) / 60000),
+          routine_id: w.routine_id,
+          content: historyEditDraft,
+          avg_hr: w.avg_hr,
+          calories: w.calories,
+        }),
+      });
+    } else {
+      res = await authFetch(`${WORKOUTS_API}/${historyDetailId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: historyEditDraft }),
+      });
+    }
+    if (!res.ok) throw new Error(isNew ? "Could not save the workout" : "Could not save changes");
+    historyDetailWorkout = await res.json();
+    historyDetailId = historyDetailWorkout.id;
+    historyEditDraft = null;
+    historyDetailChanged = true;
+    exerciseStatsCache.clear();   // exercise history is computed from this content
+    loadHistory();
+    loadHomeHistory();
+    if (activeWorkout) loadPreviousForWorkout();   // PREV values may have changed
+    renderHistoryDetail();
+    showToast(isNew ? "Workout logged" : "Workout updated");
+  } catch (err) {
+    showToast(err.message || "Could not reach the server");
+  } finally {
+    historyDetailSaveBtn.disabled = false;
+  }
+});
+
+historyDetailAddExerciseBtn.addEventListener("click", () => {
+  openExercises({
+    returnTo: historyDetailView,
+    onPick: (list) => {
+      for (const ex of list) {
+        const mode = TRACKING[ex.tracking_type] ? ex.tracking_type : "weight_reps";
+        historyEditDraft.exercises.push({
+          exercise_id: ex.id,
+          name: ex.name,
+          tracking_type: mode,
+          notes: "",
+          sets: [emptySetFor(mode, { done: true })],
+        });
+      }
+      closeExercises();
+      renderHistoryDetail();
+    },
+  });
+});
+
+// One exercise of a past workout in edit mode: like the routine editor's block,
+// plus the ✓ done column and notes. Changes go to historyEditDraft only.
+function buildHistoryEditBlock(entry, exIndex) {
+  const exercises = historyEditDraft.exercises;
+  const rerender = renderHistoryDetail;
+  const block = document.createElement("div");
+  block.className = "workout-exercise";
+
+  const head = document.createElement("div");
+  head.className = "workout-exercise-head";
+  const name = document.createElement("span");
+  name.className = "workout-exercise-name";
+  name.textContent = entry.name;
+  const move = (dir) => () => {
+    const j = exIndex + dir;
+    [exercises[exIndex], exercises[j]] = [exercises[j], exercises[exIndex]];
+    rerender();
+  };
+  const controls = document.createElement("div");
+  controls.className = "workout-exercise-controls";
+  controls.append(
+    moveBtn(-1, exIndex === 0, move(-1)),
+    moveBtn(1, exIndex === exercises.length - 1, move(1)),
+    removeBtn(() => { exercises.splice(exIndex, 1); rerender(); }),
+  );
+  head.append(name, controls);
+  block.append(head);
+
+  const notes = document.createElement("textarea");
+  notes.className = "workout-notes";
+  notes.rows = 1;
+  notes.placeholder = "Add notes here…";
+  notes.value = entry.notes || "";
+  notes.hidden = !notes.value.trim();
+  notes.addEventListener("input", () => { entry.notes = notes.value; });
+  notes.addEventListener("blur", () => {
+    if (notes.value.trim()) return;
+    notes.hidden = true;
+    entry.notes = notes.value = "";
+  });
+  block.append(notes);
+
+  const noteBtn = document.createElement("button");
+  noteBtn.type = "button";
+  noteBtn.className = "exercise-rest exercise-note-btn";
+  noteBtn.textContent = "+ Note";
+  noteBtn.addEventListener("click", () => {
+    notes.hidden = false;
+    notes.focus();
+    notes.setSelectionRange(notes.value.length, notes.value.length);
+  });
+  const noteRow = document.createElement("div");
+  noteRow.className = "exercise-rest-row";
+  noteRow.append(noteBtn);
+  block.append(noteRow);
+
+  const mode = trackingOf(entry);
+  const t = TRACKING[mode];
+  const grid = document.createElement("div");
+  grid.className = "sets-grid";
+  grid.style.gridTemplateColumns = setsGridCols(mode, { withPrev: false });
+  for (const label of ["SET", ...t.heads, "✓"]) {
+    const cell = document.createElement("div");
+    cell.className = "sets-grid-head";
+    cell.textContent = label;
+    grid.append(cell);
+  }
+
+  entry.sets.forEach((set, setIndex) => {
+    const num = document.createElement("div");
+    num.className = "set-num set-num--tappable";
+    num.textContent = String(setIndex + 1);
+    const badge = setTypeBadge(set);
+    if (badge) num.append(badge);
+    num.addEventListener("click", () => {
+      openSetTypeEditor({
+        set,
+        onSave: rerender,
+        onRemove: () => {
+          entry.sets.splice(entry.sets.indexOf(set), 1);
+          rerender();
+        },
+      });
+    });
+
+    const inputs = t.fields.map((f) => {
+      const meta = fieldMeta(mode, f);
+      const inp = document.createElement("input");
+      inp.className = "set-input" + (f === "seconds" ? " set-input--time" : "");
+      inp.type = "text";
+      inp.inputMode = meta.mode;
+      if (meta.placeholder) inp.placeholder = meta.placeholder;
+      inp.value = meta.show(set[f]);
+      inp.addEventListener("input", () => {
+        if (meta.clock) inp.value = autoColon(inp.value);
+        set[f] = meta.parse(inp.value);
+      });
+      return inp;
+    });
+
+    const doneWrap = document.createElement("label");
+    doneWrap.className = "set-done-wrap";
+    const done = document.createElement("input");
+    done.type = "checkbox";
+    done.className = "set-done";
+    done.checked = !!set.done;
+    done.addEventListener("change", () => { set.done = done.checked; });
+    doneWrap.append(done);
+
+    grid.append(num, ...inputs, doneWrap);
+  });
+  block.append(grid);
+
+  const addSet = document.createElement("button");
+  addSet.type = "button";
+  addSet.className = "ghost workout-add-set";
+  addSet.textContent = "+ Add Set";
+  addSet.addEventListener("click", () => {
+    const last = entry.sets[entry.sets.length - 1];
+    // Start from the previous set's numbers -- usually what you'd type anyway.
+    const extra = { done: true };
+    if (last) for (const f of t.fields) extra[f] = last[f] ?? null;
+    entry.sets.push(emptySetFor(mode, extra));
+    rerender();
+  });
+  block.append(addSet);
+
+  return block;
 }
 
 historyDetailShareBtn.addEventListener("click", () => {
@@ -4206,16 +4779,15 @@ historyDetailDeleteBtn.addEventListener("click", async () => {
     danger: true,
   }))) return;
   const deletedId = historyDetailId;
-  const cameFrom = historyDetailFrom;
   historyDetailDeleteBtn.disabled = true;
   try {
     const res = await authFetch(`${WORKOUTS_API}/${deletedId}`, { method: "DELETE" });
     if (res.status !== 204 && res.status !== 404) return;
     exerciseStatsCache.clear();   // any exercise's stats may have changed
-    showView(cameFrom);
+    historyDetailChanged = true;
+    leaveHistoryDetail();
     loadHistory();
     loadHomeHistory();
-    if (cameFrom === calendarView) loadCalendar();
     showToast("Workout deleted");
   } catch (err) {
     /* stay put */
@@ -4335,10 +4907,17 @@ function buildCalendarMonth(year, month, byDay, todayKey, opts = {}) {
     const key = `${year}-${month}-${day}`;
     const workouts = byDay.get(key);
 
-    // A day with workouts is itself the button; a plain day is a static div.
-    const cell = document.createElement(workouts ? "button" : "div");
+    // A day with workouts is itself the button. An empty day up to today is one
+    // too -- tap it to log a workout for that day.
+    const loggable = !workouts && new Date(year, month, day) <= new Date();
+    const cell = document.createElement(workouts || loggable ? "button" : "div");
     cell.className = "calendar-day";
-    if (workouts) cell.type = "button";
+    if (workouts || loggable) cell.type = "button";
+    if (loggable) {
+      cell.classList.add("calendar-day--loggable");
+      cell.setAttribute("aria-label", "Log a workout for this day");
+      cell.addEventListener("click", () => openPastWorkoutDialog(new Date(year, month, day)));
+    }
     if (key === todayKey) cell.classList.add("calendar-day--today");
 
     const num = document.createElement("div");
@@ -4396,6 +4975,15 @@ function openDayPicker(workouts) {
     item.addEventListener("click", () => { closeDayPicker(); openHistoryDetail(w.id); });
     dayPickerListEl.append(item);
   }
+  const logAnother = document.createElement("button");
+  logAnother.type = "button";
+  logAnother.className = "ghost day-picker-log";
+  logAnother.textContent = "+ Log another workout";
+  logAnother.addEventListener("click", () => {
+    closeDayPicker();
+    openPastWorkoutDialog(new Date(workouts[0].at));
+  });
+  dayPickerListEl.append(logAnother);
   openOverlay(dayPickerEl);
 }
 
@@ -4410,6 +4998,93 @@ dayPickerEl.addEventListener("click", (e) => {   // tap the dimmed area to close
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !dayPickerEl.hidden) closeDayPicker();
 });
+
+// --- Log a past workout --------------------------------------------------
+// Creates the workout already finished on the chosen day (optionally prefilled
+// from a routine), then opens it in History's editor to fill in the sets.
+const pad2 = (n) => String(n).padStart(2, "0");
+const dateInputValue = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+function openPastWorkoutDialog(day) {
+  const today = new Date();
+  if (!day) {
+    day = new Date();
+    day.setDate(day.getDate() - 1);   // History button: default to yesterday
+  }
+  pastWorkoutDateInput.max = dateInputValue(today);
+  pastWorkoutDateInput.value = dateInputValue(day);
+  pastWorkoutErrorEl.hidden = true;
+
+  pastWorkoutRoutineSelect.replaceChildren(new Option("Blank workout", ""));
+  const folderName = new Map(folders.map((f) => [f.id, f.name]));
+  for (const r of routines) {
+    const folder = folderName.get(r.folder_id);
+    pastWorkoutRoutineSelect.append(new Option(folder ? `${r.name} (${folder})` : r.name, r.id));
+  }
+  openOverlay(pastWorkoutEl);
+}
+
+historyLogPastBtn.addEventListener("click", () => openPastWorkoutDialog());
+pastWorkoutCancelBtn.addEventListener("click", () => closeOverlay(pastWorkoutEl));
+pastWorkoutEl.addEventListener("click", (e) => {
+  if (e.target === pastWorkoutEl) closeOverlay(pastWorkoutEl);   // tap the backdrop
+});
+
+pastWorkoutCreateBtn.addEventListener("click", async () => {
+  const showError = (msg) => {
+    pastWorkoutErrorEl.textContent = msg;
+    pastWorkoutErrorEl.hidden = false;
+  };
+  const [y, mo, d] = pastWorkoutDateInput.value.split("-").map(Number);
+  const [h, mi] = (pastWorkoutTimeInput.value || "18:00").split(":").map(Number);
+  if (!y || !mo || !d) { showError("Pick a date."); return; }
+  const start = new Date(y, mo - 1, d, h || 0, mi || 0);
+  if (start > new Date()) { showError("That's in the future -- pick an earlier time."); return; }
+  const duration = intInRange(pastWorkoutDurationInput.value, 1, 600) ?? 60;
+
+  // Nothing is sent yet: the workout only exists once Save is tapped in the
+  // editor, so Cancel / Back leave no trace.
+  const routine = routines.find((r) => r.id === pastWorkoutRoutineSelect.value) || null;
+  closeOverlay(pastWorkoutEl);
+  openNewPastWorkout({
+    id: null,
+    status: "finished",
+    routine_id: routine ? routine.id : null,
+    started_at: start.toISOString(),
+    finished_at: new Date(start.getTime() + duration * 60000).toISOString(),
+    avg_hr: null,
+    calories: null,
+    content: { exercises: routine ? prefillFromRoutine(routine) : [] },
+  });
+});
+
+// A routine's exercises as logged sets: the planned numbers and set types,
+// every set checked off (mirrors the server's _fresh_exercises, done = true).
+function prefillFromRoutine(routine) {
+  return ((routine.content && routine.content.exercises) || []).map((e) => ({
+    exercise_id: e.exercise_id ?? null,
+    name: e.name,
+    tracking_type: trackingOf(e),
+    notes: "",
+    rest_seconds: e.rest_seconds ?? null,
+    sets: (e.sets || []).map((s) => ({
+      weight: s.weight ?? null,
+      reps: s.reps ?? null,
+      seconds: s.seconds ?? null,
+      distance: s.distance ?? null,
+      set_type: s.set_type || "normal",
+      done: true,
+    })),
+  }));
+}
+
+// Open History's editor on an unsaved past workout (historyDetailId = null).
+function openNewPastWorkout(draft) {
+  historyDetailId = null;
+  historyDetailWorkout = draft;
+  showHistoryDetailView();
+  enterHistoryEdit();
+}
 
 // --- Measurements --------------------------------------------------------
 // A line graph of one chosen body measurement, a horizontally-scrollable chip
@@ -5382,7 +6057,7 @@ function renderWorkoutReadonly(container, content) {
       const cells = t.fields.map((f) => {
         const c = document.createElement("div");
         c.className = "set-readonly";
-        c.textContent = FIELD_META[f].show(set[f]) || "–";
+        c.textContent = fieldMeta(mode, f).show(set[f]) || "–";
         return c;
       });
 

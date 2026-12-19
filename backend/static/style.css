@@ -156,7 +156,7 @@ body {
   margin-bottom: 22px;
 }
 .brand-mark { color: var(--accent); display: inline-flex; align-items: center; cursor: pointer; }
-.brand-name { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; }
+.brand-name { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: 0.02em; color: var(--accent); cursor: pointer; }
 
 /* Hamburger button in the wordmark header -- opens the right-side menu.
    Only shown on the home screen (app.js toggles `hidden`). */
@@ -867,7 +867,16 @@ form > .panel:first-child { margin-top: 0; }
   padding: 4px 0;
   border-top: 1px solid var(--border);
 }
-.exercise-session-main { flex: 1; }
+.exercise-session-main {
+  flex: 1;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+/* Tap a session to open that workout */
+.exercise-session-main[role="button"] { cursor: pointer; }
+.exercise-session-main[role="button"]:hover,
+.exercise-session-main[role="button"]:active { background: var(--surface-2); color: var(--text); }
 .exercise-session-del {
   flex-shrink: 0;
   border: 0;
@@ -981,7 +990,6 @@ form > .panel:first-child { margin-top: 0; }
   color: var(--muted);
 }
 .stat-value { font-size: 17px; font-weight: 700; white-space: nowrap; }
-.stat-value--time { color: var(--accent); }
 /* The plate-calculator opener, sat in the stats row. */
 .stat--action {
   padding: 0;
@@ -990,7 +998,6 @@ form > .panel:first-child { margin-top: 0; }
   cursor: pointer;
 }
 .stat--action .stat-value {
-  color: var(--accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1189,14 +1196,21 @@ form > .panel:first-child { margin-top: 0; }
 /* "+ Add Exercise" -- dark, secondary. Finish is the one blue button.
    The big top margin sets it apart from the last exercise card above. */
 #workout-add-exercise,
-#routine-add-exercise { margin: 24px 0 4px; }
+#routine-add-exercise,
+#history-detail-add-exercise { margin: 24px 0 4px; }
+
+/* Space between the routine's name/folder/rest panel and its first exercise. */
+#routine-exercises { margin-top: 16px; }
 
 .workout-actions {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  align-items: stretch;
   gap: 10px;
   margin-top: 16px;
+}
+/* Live workout: small 🗑 + ♥ beside a wide Finish, all on one row. */
+.workout-actions--bar {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: stretch;
 }
 .workout-action-small {
   width: 56px;
@@ -1376,6 +1390,77 @@ form > .panel:first-child { margin-top: 0; }
   cursor: pointer;
 }
 .set-type-option:hover { border-color: var(--accent); }
+.set-type-option--danger { color: var(--error); }
+.set-type-option--danger:hover { border-color: var(--error); }
+
+/* Reorder-exercises popup: one row per exercise, name + ▲ ▼ */
+.reorder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+  overflow-y: auto;
+  text-align: left;
+}
+.reorder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.reorder-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.reorder-row .routine-move { height: 32px; }
+
+/* Exercise-history popup (tap a PREV cell): roomier than the small editors */
+.exercise-history-box {
+  max-width: 440px;
+  max-height: 85vh;
+  overflow-y: auto;
+  text-align: left;
+}
+.exercise-history-box .rest-editor-title { text-align: center; }
+
+/* Numbered how-to steps in the Exercise info popup */
+.exercise-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 14px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.exercise-steps li[hidden] { display: none; }
+.exercise-steps-more {
+  margin: -6px 0 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* PREV cell opens that exercise's history */
+.set-prev--tappable {
+  border-radius: 6px;
+  cursor: pointer;
+}
+.set-prev--tappable:hover,
+.set-prev--tappable:active { background: var(--surface-2); }
+.workout-exercise-controls .exercise-menu-btn { width: 30px; height: 28px; font-size: 18px; line-height: 1; }
 .set-type-option--selected {
   border-color: var(--accent);
   background: var(--surface-3);
@@ -1646,6 +1731,9 @@ form > .panel:first-child { margin-top: 0; }
   text-align: left;
 }
 button.calendar-day { margin: 0; appearance: none; cursor: pointer; }
+/* An empty past day: tap to log a workout for it. */
+button.calendar-day--loggable { color: inherit; font: inherit; text-align: left; }
+button.calendar-day--loggable:hover { border-color: var(--accent); }
 .calendar-day--empty { visibility: hidden; }
 .calendar-day--has-workout {
   border-color: var(--accent);
@@ -2333,7 +2421,8 @@ summary:focus-visible,
   font-size: 12px;
   color: var(--muted);
 }
-.workout-details-field input {
+.workout-details-field input,
+.workout-details-field select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -2357,3 +2446,34 @@ summary:focus-visible,
   margin-top: 10px;
 }
 .workout-details-actions .ghost { margin-top: 0; }
+
+/* Log past workout popup */
+.past-workout-box { max-width: 340px; text-align: left; }
+.past-workout-box .rest-editor-title { text-align: center; }
+.past-workout-fields { display: flex; flex-direction: column; gap: 12px; }
+.past-workout-fields .workout-details-field { gap: 6px; }
+/* iOS draws date/time inputs with their own size and centred text; reset them so
+   every field is the same height, stays inside the box and lines up left. */
+.past-workout-fields .workout-details-field input,
+.past-workout-fields .workout-details-field select {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+  line-height: normal;
+  text-align: left;
+}
+.past-workout-fields input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+/* appearance: none drops the native arrows, so draw a small chevron. */
+.past-workout-fields select {
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%238b949e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 1.8 9 4.5M3 7.5 6 10.2 9 7.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.history-log-past { font-size: 20px; line-height: 1; padding: 8px 14px; }
+.day-picker-log { width: 100%; margin-top: 4px; }
